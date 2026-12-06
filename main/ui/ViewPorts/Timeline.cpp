@@ -4133,13 +4133,14 @@ int DopeCurvesPicked(std::vector<AnimProperty*>& curves, std::vector<std::string
     curves.clear(); if (names) names->clear();
     if (!g_tlActive || g_dopeKeySel.empty()) return 0;
     const std::vector<Timeline::DopeRow>& rows = g_tlActive->dopeRows;
+    std::set<AnimProperty*> seen;
     for (size_t r=0;r<rows.size();r++){
         const Timeline::DopeRow& d = rows[r]; if (d.propId < 0 || DopeVertexAnimOf(d.ownerKey)) continue;
         AnimProperty* ap = DopeResolveProp(d.ownerKey, d.propId, d.compId, edit); if (!ap) continue;
         bool sel = false;
         for (size_t i=0;i<ap->keyframes.size() && !sel;i++)
             sel = g_dopeKeySel.count(DopeKeyId(d.ownerKey, d.propId, d.compId, ap->keyframes.Frame(i))) > 0;
-        if (!sel || std::find(curves.begin(), curves.end(), ap) != curves.end()) continue;
+        if (!sel || !seen.insert(ap).second) continue;
         curves.push_back(ap); if (names) names->push_back(d.name);
     }
     return (int)curves.size();
@@ -4149,15 +4150,18 @@ int DopeKeysPicked(std::vector<AnimProperty*>& curves, std::vector<int>& idx, bo
     curves.clear(); idx.clear();
     std::vector<AnimProperty*> cs; DopeCurvesPicked(cs, NULL, edit);
     if (cs.empty()) return 0;
+    const std::set<AnimProperty*> picked(cs.begin(), cs.end());
+    std::set<AnimProperty*> done;
     const std::vector<Timeline::DopeRow>& rows = g_tlActive->dopeRows;
     for (size_t r=0;r<rows.size();r++){
         const Timeline::DopeRow& d = rows[r]; if (d.propId < 0 || DopeVertexAnimOf(d.ownerKey)) continue;
         AnimProperty* ap = DopeResolveProp(d.ownerKey, d.propId, d.compId, edit); if (!ap) continue;
-        if (std::find(cs.begin(), cs.end(), ap) == cs.end()) continue;
-        bool already = false; for (size_t q=0;q<curves.size() && !already;q++) already = (curves[q] == ap);
-        if (already) continue;   // (la misma curva en dos filas: una vez)
+        if (!picked.count(ap) || done.count(ap)) continue;
+        const size_t before = curves.size();
         for (size_t i=0;i<ap->keyframes.size();i++)
             if (g_dopeKeySel.count(DopeKeyId(d.ownerKey, d.propId, d.compId, ap->keyframes.Frame(i)))){ curves.push_back(ap); idx.push_back((int)i); }
+        // Una fila sin claves elegidas no impide que una fila posterior de la misma curva las aporte.
+        if (curves.size() != before) done.insert(ap);
     }
     return (int)idx.size();
 }
