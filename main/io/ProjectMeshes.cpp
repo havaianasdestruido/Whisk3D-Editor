@@ -689,12 +689,23 @@ void W3dMeshesTickEditor() {
     // (las pendientes que se destruyeron salen de la lista sin tocarlas; la que dejo de ser la UNICA usuaria de su
     //  recurso -le aparecio otra instancia por un camino que no paso por el hook- se publica ya: la otra la tiene que ver)
     if (!gPending.empty()) {
+        // Snapshot solo para este barrido: publicar puede cambiar los usuarios del registro.
+        std::set<const Mesh*> live;
+        const std::vector<MeshResource*>& reg = W3dMeshesRegistry();
+        const std::vector<MeshResource*>& lib = W3dMeshesLib();
+        for (size_t i = 0; i < reg.size(); i++)
+            live.insert(reg[i]->users.begin(), reg[i]->users.end());
+        for (size_t i = 0; i < lib.size(); i++)
+            live.insert(lib[i]->users.begin(), lib[i]->users.end());
         std::vector<Mesh*> shared;
-        for (size_t i = 0; i < gPending.size(); ) {
-            if (!UserLive(gPending[i])) { gPending.erase(gPending.begin() + (long)i); continue; }
-            if (!CanDefer(gPending[i])) shared.push_back(gPending[i]);
-            i++;
+        size_t kept = 0;
+        for (size_t i = 0; i < gPending.size(); i++) {
+            Mesh* m = gPending[i];
+            if (!m || !live.count(m)) continue;
+            gPending[kept++] = m;
+            if (!CanDefer(m)) shared.push_back(m);
         }
+        gPending.resize(kept);
         for (size_t i = 0; i < shared.size(); i++) PublishPending(shared[i]);
     }
     // 1) SALIR DE EDICION: la malla que sale se publica en su recurso (la ven todos). Si es la UNICA usuaria,
